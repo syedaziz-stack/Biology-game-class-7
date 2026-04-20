@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bio-Quest: The Micro-Explorer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Fredoka+One&display=swap" rel="stylesheet"/>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Nunito', sans-serif; background: #0d1f12; overflow-x: hidden; }
+
+  @keyframes float { 0%,100%{transform:translateY(0px)} 50%{transform:translateY(-12px)} }
+  @keyframes pulse-glow { 0%,100%{box-shadow:0 0 20px #4ade80, 0 0 40px #4ade8033} 50%{box-shadow:0 0 40px #4ade80, 0 0 80px #4ade8066, 0 0 120px #4ade8033} }
+  @keyframes leaf-glow { 0%,100%{filter:drop-shadow(0 0 10px #22c55e)} 50%{filter:drop-shadow(0 0 30px #4ade80) drop-shadow(0 0 60px #86efac)} }
+  @keyframes bubble-up { 0%{transform:translateY(0) scale(1);opacity:1} 100%{transform:translateY(-80px) scale(0.5);opacity:0} }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-8px)} 40%,80%{transform:translateX(8px)} }
+  @keyframes sparkle { 0%{opacity:0;transform:scale(0) rotate(0deg)} 50%{opacity:1;transform:scale(1) rotate(180deg)} 100%{opacity:0;transform:scale(0) rotate(360deg)} }
+  @keyframes particle-burst { 0%{transform:translate(0,0) scale(1);opacity:1} 100%{transform:translate(var(--tx),var(--ty)) scale(0);opacity:0} }
+  @keyframes progress-shine { 0%{left:-100%} 100%{left:200%} }
+  @keyframes pip-talk { 0%,100%{transform:scaleY(1)} 50%{transform:scaleY(0.85)} }
+  @keyframes bg-drift { 0%{transform:translateX(0) translateY(0)} 100%{transform:translateX(-50px) translateY(-30px)} }
+  @keyframes drop-zone-pulse { 0%,100%{transform:scale(1);border-color:#4ade8077} 50%{transform:scale(1.02);border-color:#4ade80cc} }
+  @keyframes success-pop { 0%{transform:scale(0) rotate(-10deg)} 60%{transform:scale(1.15) rotate(5deg)} 100%{transform:scale(1) rotate(0deg)} }
+  @keyframes glucose-appear { 0%{opacity:0;transform:translateY(20px) scale(0.5)} 100%{opacity:1;transform:translateY(0) scale(1)} }
+  @keyframes cloud-drift { 0%{transform:translateX(0)} 100%{transform:translateX(20px)} }
+
+  .float-anim { animation: float 3s ease-in-out infinite; }
+  .pulse-glow { animation: pulse-glow 2s ease-in-out infinite; }
+  .leaf-success { animation: leaf-glow 1.5s ease-in-out infinite; }
+  .pip-talk { animation: pip-talk 0.3s ease-in-out infinite; }
+  .shake-anim { animation: shake 0.5s ease; }
+  .sparkle-anim { animation: sparkle 0.8s ease forwards; }
+  .success-pop { animation: success-pop 0.5s cubic-bezier(0.68,-0.55,0.27,1.55) forwards; }
+  .glucose-appear { animation: glucose-appear 0.6s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+
+  .draggable { cursor: grab; user-select: none; transition: transform 0.15s, box-shadow 0.15s; }
+  .draggable:hover { transform: translateY(-4px) scale(1.05); }
+  .draggable:active { cursor: grabbing; transform: scale(0.95); }
+  .dragging { opacity: 0.4 !important; }
+
+  .drop-zone { animation: drop-zone-pulse 2s ease-in-out infinite; }
+  .drop-zone-hover { border-color: #86efac !important; background: #14532d33 !important; transform: scale(1.05); }
+
+  .progress-bar-inner::after {
+    content:''; position:absolute; top:0; left:-100%; width:60%; height:100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+    animation: progress-shine 2s ease-in-out infinite;
+  }
+  .progress-bar-inner { position:relative; overflow:hidden; }
+
+  .bg-cells { position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:0; }
+  .cell { position:absolute; border-radius:50%; opacity:0.06; animation: bg-drift 20s linear infinite alternate; }
+
+  .card-glass {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+
+  .ingredient-card {
+    background: linear-gradient(135deg, var(--c1), var(--c2));
+    border-radius: 16px;
+    padding: 14px 20px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
+    border: 2px solid rgba(255,255,255,0.15);
+    transition: all 0.2s;
+    min-width: 100px;
+  }
+
+  .leaf-svg { transition: all 0.5s ease; }
+
+  .tooltip {
+    position: absolute; bottom: 110%; left: 50%; transform: translateX(-50%);
+    background: #1a2e1a; color: #86efac; padding: 6px 12px; border-radius: 8px;
+    font-size: 12px; white-space: nowrap; pointer-events: none;
+    border: 1px solid #4ade8055; z-index: 100;
+  }
+
+  .particle { position: absolute; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #0d1f12; }
+  ::-webkit-scrollbar-thumb { background: #4ade80; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// ── Audio Engine ────────────────────────────────────────────────────────────
+class AudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.bgGain = null;
+    this.bgPlaying = false;
+    this.bgNodes = [];
+  }
+  init() {
+    if (this.ctx) return;
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    this.bgGain = this.ctx.createGain();
+    this.bgGain.gain.value = 0.18;
+    this.bgGain.connect(this.ctx.destination);
+  }
+  playTone(freq, type, dur, gain = 0.3, delay = 0) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+    g.gain.setValueAtTime(0, this.ctx.currentTime + delay);
+    g.gain.linearRampToValueAtTime(gain, this.ctx.currentTime + delay + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + dur);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(this.ctx.currentTime + delay);
+    osc.stop(this.ctx.currentTime + delay + dur + 0.1);
+  }
+  playSuccess() {
+    const melody = [[523,0],[659,0.12],[784,0.24],[1047,0.36],[784,0.5],[1047,0.62],[1319,0.74]];
+    melody.forEach(([f,d]) => this.playTone(f,'sine',0.25,0.25,d));
+  }
+  playError() {
+    this.playTone(200,'sawtooth',0.1,0.2,0);
+    this.playTone(150,'sawtooth',0.15,0.2,0.1);
+  }
+  playDrop() {
+    this.playTone(440,'sine',0.08,0.15,0);
+    this.playTone(550,'sine',0.08,0.15,0.06);
+  }
+  playPickup() {
+    this.playTone(660,'triangle',0.06,0.12,0);
+  }
+  startBg() {
+    if (!this.ctx || this.bgPlaying) return;
+    this.bgPlaying = true;
+    this._scheduleBg();
+  }
+  _scheduleBg() {
+    if (!this.bgPlaying) return;
+    const pattern = [
+      [130.8,0],[164.8,0.5],[196,1],[246.9,1.5],
+      [130.8,2],[196,2.5],[246.9,3],[329.6,3.5]
+    ];
+    const now = this.ctx.currentTime;
+    pattern.forEach(([f,t]) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = f;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0, now+t);
+      g.gain.linearRampToValueAtTime(0.04, now+t+0.1);
+      g.gain.exponentialRampToValueAtTime(0.001, now+t+0.45);
+      osc.connect(g); g.connect(this.bgGain);
+      osc.start(now+t); osc.stop(now+t+0.5);
+    });
+    setTimeout(() => this._scheduleBg(), 4000);
+  }
+  stopBg() { this.bgPlaying = false; }
+  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+}
+
+const audio = new AudioEngine();
+
+// ── Constants ───────────────────────────────────────────────────────────────
+const INGREDIENTS = [
+  { id:'sunlight', label:'Sunlight', emoji:'☀️', fact:'Absorbed by Chlorophyll in chloroplasts', c1:'#f59e0b', c2:'#d97706', ncert:'Light Energy' },
+  { id:'water', label:'Water (H₂O)', emoji:'💧', fact:'Absorbed via roots, travels through xylem', c1:'#38bdf8', c2:'#0284c7', ncert:'Raw Material' },
+  { id:'co2', label:'Carbon Dioxide', emoji:'🌬️', fact:'Enters through Stomata on leaf surface', c1:'#a78bfa', c2:'#7c3aed', ncert:'CO₂' },
+];
+
+const OUTPUTS = [
+  { id:'glucose', label:'Glucose', emoji:'🍬', c1:'#fbbf24', c2:'#f59e0b' },
+  { id:'oxygen', label:'Oxygen (O₂)', emoji:'✨', c1:'#34d399', c2:'#059669' },
+];
+
+const PIP_DIALOGUES = {
+  idle: ["Drag the ingredients into the leaf! Remember: Autotrophs make their own food! 🌿", "Chlorophyll is what makes leaves green AND captures sunlight! Cool, right? 🤖", "The leaf's Stomata are tiny pores that let CO₂ in. Science is wild!"],
+  sunlight: ["Great! Sunlight captured! Chlorophyll is doing its job! ☀️", "Photons absorbed! The chloroplasts are PUMPING! ⚡"],
+  water: ["Water in! H₂O travels from roots up through the stem! 💧", "The xylem vessels worked hard to bring that water up here! 🌱"],
+  co2: ["CO₂ entered through the Stomata! Those tiny pores are doing big work! 🌬️", "Carbon Dioxide secured! The leaf is ready to cook! 👨‍🍳"],
+  success: ["PHOTOSYNTHESIS COMPLETE! 🎉 Glucose for energy, Oxygen for us to breathe! You're a Biology genius!", "The leaf just became an Autotroph factory! Glucose = stored energy! Oxygen = bye bye! Amazing work! 🌟"],
+  error: ["Hmm! That doesn't go there... try something else? Even robots learn from mistakes! 🤔", "Oops-a-daisy! The leaf isn't a trash bin, friend! Try again! 😄"],
+  reset: ["Ready for another round? Science never sleeps! Let's go! 🔬", "Reset complete! Remember: 6CO₂ + 6H₂O + Light → C₆H₁₂O₆ + 6O₂! You've got this! 🧪"],
+};
+
+// ── Leaf SVG ─────────────────────────────────────────────────────────────────
+function LeafSVG({ glowing, progress }) {
+  return (
+    <svg viewBox="0 0 200 220" className={`w-full h-full leaf-svg ${glowing ? 'leaf-success' : ''}`} xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="leafGrad" cx="40%" cy="30%">
+          <stop offset="0%" stopColor={glowing ? "#86efac" : "#4ade80"} />
+          <stop offset="60%" stopColor={glowing ? "#22c55e" : "#16a34a"} />
+          <stop offset="100%" stopColor={glowing ? "#15803d" : "#166534"} />
+        </radialGradient>
+        <filter id="glow">
+          <feGaussianBlur stdDeviation="4" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <clipPath id="leafClip">
+          <path d="M100 10 C60 10 20 50 15 100 C10 150 40 200 100 210 C160 200 190 150 185 100 C180 50 140 10 100 10Z"/>
+        </clipPath>
+      </defs>
+      {/* Main leaf */}
+      <path d="M100 10 C60 10 20 50 15 100 C10 150 40 200 100 210 C160 200 190 150 185 100 C180 50 140 10 100 10Z"
+        fill="url(#leafGrad)" stroke={glowing?"#4ade80":"#15803d"} strokeWidth="2" filter={glowing?"url(#glow)":""} />
+      {/* Veins */}
+      <g stroke={glowing?"#86efac":"#15803d"} strokeWidth="1.5" fill="none" opacity="0.6">
+        <line x1="100" y1="20" x2="100" y2="200"/>
+        <line x1="100" y1="80" x2="50" y2="120"/>
+        <line x1="100" y1="80" x2="150" y2="120"/>
+        <line x1="100" y1="110" x2="40" y2="145"/>
+        <line x1="100" y1="110" x2="160" y2="145"/>
+        <line x1="100" y1="50" x2="70" y2="75"/>
+        <line x1="100" y1="50" x2="130" y2="75"/>
+        <line x1="100" y1="140" x2="55" y2="170"/>
+        <line x1="100" y1="140" x2="145" y2="170"/>
+      </g>
+      {/* Chloroplasts */}
+      {glowing && [
+        [70,70],[130,70],[55,110],[145,110],[70,150],[130,150],[100,90]
+      ].map(([x,y],i) => (
+        <ellipse key={i} cx={x} cy={y} rx="6" ry="4" fill="#86efac" opacity="0.7" />
+      ))}
+      {/* Progress fill overlay */}
+      {progress > 0 && (
+        <rect x="0" y={210 - (210 * progress / 100)} width="200" height={210 * progress / 100}
+          fill="#4ade8033" clipPath="url(#leafClip)" />
+      )}
+      {/* Stomata dots */}
+      {[65,85,105,125,145].map((x,i) => (
+        <ellipse key={i} cx={x} cy={180+i*2} rx="2" ry="1.2"
+          fill={glowing?"#86efac":"#15803d"} opacity="0.5"/>
+      ))}
+    </svg>
+  );
+}
+
+// ── Particle Burst ──────────────────────────────────────────────────────────
+function Particles({ active }) {
+  if (!active) return null;
+  const particles = Array.from({length:16},(_,i)=>({
+    id:i,
+    color:['#4ade80','#86efac','#fbbf24','#34d399','#a3e635'][i%5],
+    tx: Math.cos(i*22.5*Math.PI/180)*120,
+    ty: Math.sin(i*22.5*Math.PI/180)*120,
+    size: 6+Math.random()*8,
+  }));
+  return (
+    <div className="absolute inset-0 pointer-events-none flex items-center justify-center" style={{zIndex:50}}>
+      {particles.map(p=>(
+        <div key={p.id} className="absolute rounded-full"
+          style={{
+            width:p.size, height:p.size, background:p.color,
+            '--tx':`${p.tx}px`,'--ty':`${p.ty}px`,
+            animation:'particle-burst 0.8s ease-out forwards',
+          }}/>
+      ))}
+    </div>
+  );
+}
+
+// ── Pip Robot ───────────────────────────────────────────────────────────────
+function PipRobot({ talking }) {
+  return (
+    <svg viewBox="0 0 80 100" width="60" height="75" xmlns="http://www.w3.org/2000/svg">
+      {/* Antenna */}
+      <line x1="40" y1="5" x2="40" y2="20" stroke="#4ade80" strokeWidth="2.5"/>
+      <circle cx="40" cy="5" r="4" fill="#86efac"/>
+      {/* Head */}
+      <rect x="15" y="18" width="50" height="38" rx="10" fill="#1a3a2a" stroke="#4ade80" strokeWidth="2"/>
+      {/* Eyes */}
+      <rect x="23" y="28" width="12" height="10" rx="3" fill="#4ade80"/>
+      <rect x="45" y="28" width="12" height="10" rx="3" fill="#4ade80"/>
+      <rect x="26" y="30" width="6" height="6" rx="2" fill="#0d1f12"/>
+      <rect x="48" y="30" width="6" height="6" rx="2" fill="#0d1f12"/>
+      {/* Mouth */}
+      <rect x="25" y="44" width="30" height={talking ? 6 : 4} rx="3"
+        fill="#4ade80" style={talking ? {animation:'pip-talk 0.2s ease-in-out infinite'} : {}}/>
+      {/* Body */}
+      <rect x="20" y="58" width="40" height="30" rx="8" fill="#1a3a2a" stroke="#4ade80" strokeWidth="2"/>
+      <rect x="28" y="64" width="10" height="10" rx="3" fill="#22c55e" opacity="0.7"/>
+      <rect x="42" y="64" width="10" height="10" rx="3" fill="#22c55e" opacity="0.7"/>
+      {/* Legs */}
+      <rect x="25" y="88" width="10" height="10" rx="4" fill="#166534"/>
+      <rect x="45" y="88" width="10" height="10" rx="4" fill="#166534"/>
+    </svg>
+  );
+}
+
+// ── Main App ─────────────────────────────────────────────────────────────────
+function App() {
+  const [placed, setPlaced] = useState({});
+  const [success, setSuccess] = useState(false);
+  const [particles, setParticles] = useState(false);
+  const [shakeLeaf, setShakeLeaf] = useState(false);
+  const [pipMsg, setPipMsg] = useState(PIP_DIALOGUES.idle[0]);
+  const [pipTalking, setPipTalking] = useState(false);
+  const [growthBar, setGrowthBar] = useState(0);
+  const [knowledgePts, setKnowledgePts] = useState(0);
+  const [musicOn, setMusicOn] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
+  const [tooltip, setTooltip] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const [shakeId, setShakeId] = useState(null);
+  const [outputs, setOutputs] = useState([]);
+  const [infoPanel, setInfoPanel] = useState(null);
+  const dragItem = useRef(null);
+  const pipTimer = useRef(null);
+  const idleTimer = useRef(null);
+
+  const initAudio = useCallback(() => {
+    audio.init();
+    audio.resume();
+    setAudioReady(true);
+  }, []);
+
+  const speak = useCallback((msg) => {
+    setPipTalking(true);
+    setPipMsg(msg);
+    clearTimeout(pipTimer.current);
+    pipTimer.current = setTimeout(() => setPipTalking(false), 2000);
+  }, []);
+
+  // Idle message rotation
+  useEffect(() => {
+    let i = 0;
+    idleTimer.current = setInterval(() => {
+      if (!success) {
+        i = (i+1) % PIP_DIALOGUES.idle.length;
+        speak(PIP_DIALOGUES.idle[i]);
+      }
+    }, 8000);
+    return () => clearInterval(idleTimer.current);
+  }, [success, speak]);
+
+  const handleDragStart = (e, id) => {
+    dragItem.current = id;
+    if (audioReady) audio.playPickup();
+    e.dataTransfer.effectAllowed = 'move';
+  };
+
+  const handleLeafDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    setDragOver(true);
+  };
+
+  const handleLeafDragLeave = () => setDragOver(false);
+
+  const handleLeafDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    const id = dragItem.current;
+    if (!id) return;
+    dragItem.current = null;
+
+    if (placed[id] || success) return;
+
+    const ing = INGREDIENTS.find(x => x.id === id);
+    if (!ing) { // not an ingredient
+      if (audioReady) audio.playError();
+      setShakeLeaf(true);
+      setTimeout(() => setShakeLeaf(false), 600);
+      const errMsgs = PIP_DIALOGUES.error;
+      speak(errMsgs[Math.floor(Math.random()*errMsgs.length)]);
+      return;
+    }
+
+    // Valid drop
+    if (audioReady) audio.playDrop();
+    const newPlaced = { ...placed, [id]: true };
+    setPlaced(newPlaced);
+    setGrowthBar(prev => Math.min(100, prev + 33));
+    setKnowledgePts(prev => prev + 15);
+    const msgs = PIP_DIALOGUES[id];
+    speak(msgs[Math.floor(Math.random()*msgs.length)]);
+
+    const placedCount = Object.keys(newPlaced).length;
+    if (placedCount === INGREDIENTS.length) {
+      // All placed → success
+      setTimeout(() => {
+        if (audioReady) audio.playSuccess();
+        setSuccess(true);
+        setGrowthBar(100);
+        setKnowledgePts(prev => prev + 50);
+        setParticles(true);
+        setOutputs(['glucose','oxygen']);
+        const sMsgs = PIP_DIALOGUES.success;
+        speak(sMsgs[Math.floor(Math.random()*sMsgs.length)]);
+        setTimeout(() => setParticles(false), 1000);
+      }, 300);
+    }
+  };
+
+  const handleReset = () => {
+    setPlaced({});
+    setSuccess(false);
+    setGrowthBar(0);
+    setOutputs([]);
+    setParticles(false);
+    const rMsgs = PIP_DIALOGUES.reset;
+    speak(rMsgs[Math.floor(Math.random()*rMsgs.length)]);
+  };
+
+  const toggleMusic = () => {
+    initAudio();
+    if (musicOn) { audio.stopBg(); setMusicOn(false); }
+    else { audio.startBg(); setMusicOn(true); }
+  };
+
+  const placedCount = Object.keys(placed).length;
+  const knowledgePct = Math.min(100, knowledgePts);
+
+  return (
+    <div className="min-h-screen relative flex flex-col" style={{background:'linear-gradient(160deg,#071a0e 0%,#0d2d18 40%,#0a1f26 100%)'}}>
+
+      {/* Animated BG Cells */}
+      <div className="bg-cells">
+        {[...Array(12)].map((_,i)=>(
+          <div key={i} className="cell" style={{
+            width:`${80+i*30}px`,height:`${80+i*30}px`,
+            left:`${(i*17)%90}%`,top:`${(i*23)%80}%`,
+            background:i%3===0?'#4ade80':i%3===1?'#38bdf8':'#a78bfa',
+            animationDuration:`${15+i*3}s`,animationDelay:`${i*-2}s`,
+          }}/>
+        ))}
+      </div>
+
+      {/* Top Bar */}
+      <div className="relative z-10 px-4 pt-4 pb-2">
+        <div className="max-w-4xl mx-auto">
+          <div className="flex items-center justify-between mb-2">
+            <div>
+              <h1 className="text-2xl font-black text-green-300" style={{fontFamily:'Fredoka One', letterSpacing:'0.5px', textShadow:'0 0 20px #4ade8066'}}>
+                🔬 Bio-Quest
+              </h1>
+              <p className="text-xs text-green-500 font-semibold tracking-widest uppercase">The Micro-Explorer • NCERT Class 7</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <button onClick={() => { initAudio(); toggleMusic(); }}
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all"
+                style={{background:musicOn?'#166534':'#1a3a2a',border:'1.5px solid #4ade8066',color:'#86efac'}}>
+                {musicOn ? '🎵 ON' : '🔇 OFF'}
+              </button>
+              <div className="card-glass rounded-xl px-3 py-2 text-center">
+                <div className="text-xs text-green-400 font-bold">⚡ XP</div>
+                <div className="text-lg font-black text-yellow-300" style={{fontFamily:'Fredoka One'}}>{knowledgePts}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Knowledge Power Bar */}
+          <div className="card-glass rounded-xl p-2">
+            <div className="flex items-center justify-between text-xs text-green-400 font-bold mb-1">
+              <span>🧬 Knowledge Power</span>
+              <span>{knowledgePct}%</span>
+            </div>
+            <div className="h-3 rounded-full overflow-hidden" style={{background:'#0d1f12',border:'1px solid #4ade8033'}}>
+              <div className="h-full rounded-full progress-bar-inner transition-all duration-700"
+                style={{width:`${knowledgePct}%`, background:'linear-gradient(90deg,#4ade80,#86efac,#4ade80)', backgroundSize:'200%'}}>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Game Area */}
+      <div className="relative z-10 flex-1 px-4 py-3">
+        <div className="max-w-4xl mx-auto">
+
+          {/* Title Banner */}
+          <div className="text-center mb-4">
+            <h2 className="text-3xl font-black" style={{fontFamily:'Fredoka One',color:'#4ade80',textShadow:'0 0 30px #4ade8055'}}>
+              🌿 Green Engine: Photosynthesis Lab
+            </h2>
+            <p className="text-green-400 text-sm font-semibold">Drag ingredients into the leaf to trigger Photosynthesis!</p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+            {/* Ingredient Panel */}
+            <div className="card-glass rounded-2xl p-4">
+              <h3 className="text-center font-black text-green-300 mb-3 text-sm tracking-wider uppercase" style={{fontFamily:'Fredoka One'}}>
+                📦 Reactants
+              </h3>
+              <div className="flex flex-col gap-3">
+                {INGREDIENTS.map(ing => {
+                  const isPlaced = placed[ing.id];
+                  return (
+                    <div key={ing.id} className="relative group">
+                      <div
+                        draggable={!isPlaced && !success}
+                        onDragStart={e => !isPlaced && handleDragStart(e, ing.id)}
+                        className={`ingredient-card ${!isPlaced && !success ? 'draggable' : ''} ${isPlaced ? 'dragging' : ''}`}
+                        style={{'--c1':ing.c1,'--c2':ing.c2, opacity: isPlaced?0.4:1}}
+                        onMouseEnter={() => setTooltip(ing.id)}
+                        onMouseLeave={() => setTooltip(null)}
+                      >
+                        <span className="text-2xl">{ing.emoji}</span>
+                        <span className="text-white font-black text-xs text-center leading-tight">{ing.label}</span>
+                        <span className="text-xs font-bold px-2 py-0.5 rounded-full text-white" style={{background:'rgba(0,0,0,0.3)'}}>
+                          {ing.ncert}
+                        </span>
+                        {isPlaced && (
+                          <div className="absolute inset-0 flex items-center justify-center rounded-2xl" style={{background:'rgba(0,0,0,0.5)'}}>
+                            <span className="text-2xl">✅</span>
+                          </div>
+                        )}
+                      </div>
+                      {tooltip === ing.id && (
+                        <div className="tooltip">{ing.fact}</div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* NCERT Note */}
+              <div className="mt-4 p-3 rounded-xl text-xs text-green-400" style={{background:'#0a1a0e',border:'1px solid #4ade8022'}}>
+                <p className="font-bold text-green-300 mb-1">📚 NCERT Formula:</p>
+                <p className="font-mono text-center" style={{fontSize:'10px'}}>6CO₂ + 6H₂O + Light</p>
+                <p className="font-mono text-center" style={{fontSize:'10px'}}>→ C₆H₁₂O₆ + 6O₂</p>
+              </div>
+            </div>
+
+            {/* Leaf Drop Zone */}
+            <div className="flex flex-col items-center gap-4">
+              <div
+                onDragOver={handleLeafDragOver}
+                onDragLeave={handleLeafDragLeave}
+                onDrop={handleLeafDrop}
+                className={`relative w-52 h-64 flex items-center justify-center rounded-3xl transition-all duration-300
+                  ${dragOver ? 'drop-zone-hover' : 'drop-zone'}
+                  ${shakeLeaf ? 'shake-anim' : ''}`}
+                style={{
+                  border: `3px dashed ${success?'#4ade80':'#4ade8066'}`,
+                  background: success ? '#14532d22' : '#0a1a0e88',
+                  cursor: 'copy'
+                }}
+              >
+                <Particles active={particles} />
+                <LeafSVG glowing={success} progress={growthBar} />
+                {dragOver && !success && (
+                  <div className="absolute inset-0 flex items-center justify-center rounded-3xl" style={{background:'#4ade8011'}}>
+                    <p className="text-green-300 font-black text-sm">Drop here!</p>
+                  </div>
+                )}
+                {success && (
+                  <div className="absolute -top-4 -right-4 text-4xl success-pop">🌟</div>
+                )}
+              </div>
+
+              {/* Growth Bar */}
+              <div className="w-52">
+                <div className="flex justify-between text-xs text-green-400 font-bold mb-1">
+                  <span>🌱 Growth Bar</span>
+                  <span>{growthBar}%</span>
+                </div>
+                <div className="h-4 rounded-full overflow-hidden" style={{background:'#0d1f12',border:'1.5px solid #4ade8044'}}>
+                  <div className="h-full rounded-full progress-bar-inner transition-all duration-700"
+                    style={{width:`${growthBar}%`, background:'linear-gradient(90deg,#16a34a,#4ade80)'}}>
+                  </div>
+                </div>
+              </div>
+
+              {/* Progress indicators */}
+              <div className="flex gap-2">
+                {INGREDIENTS.map(ing => (
+                  <div key={ing.id} className="flex items-center justify-center w-10 h-10 rounded-xl transition-all duration-300"
+                    style={{
+                      background: placed[ing.id] ? 'linear-gradient(135deg,'+ing.c1+','+ing.c2+')' : '#1a3a2a',
+                      border: '2px solid ' + (placed[ing.id]?ing.c1:'#4ade8033'),
+                      boxShadow: placed[ing.id] ? `0 0 15px ${ing.c1}66` : 'none',
+                    }}>
+                    <span style={{fontSize:'16px'}}>{ing.emoji}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Reset */}
+              {(placedCount > 0) && (
+                <button onClick={handleReset}
+                  className="px-6 py-2 rounded-xl font-bold text-sm transition-all hover:scale-105 active:scale-95"
+                  style={{background:'#1a3a2a',border:'1.5px solid #4ade8066',color:'#86efac'}}>
+                  🔄 Reset Lab
+                </button>
+              )}
+            </div>
+
+            {/* Outputs + Info Panel */}
+            <div className="card-glass rounded-2xl p-4">
+              <h3 className="text-center font-black text-green-300 mb-3 text-sm tracking-wider uppercase" style={{fontFamily:'Fredoka One'}}>
+                ⚗️ Products
+              </h3>
+
+              <div className="flex flex-col gap-3">
+                {OUTPUTS.map(out => {
+                  const isOut = outputs.includes(out.id);
+                  return (
+                    <div key={out.id} className="ingredient-card glucose-appear"
+                      style={{
+                        '--c1':out.c1,'--c2':out.c2,
+                        opacity: isOut?1:0.2,
+                        transition:'opacity 0.5s',
+                        animation: isOut ? 'glucose-appear 0.6s cubic-bezier(0.34,1.56,0.64,1) forwards' : 'none',
+                      }}>
+                      <span className="text-2xl">{out.emoji}</span>
+                      <span className="text-white font-black text-xs text-center">{out.label}</span>
+                      {isOut && <span className="text-xs bg-black bg-opacity-30 text-white rounded-full px-2 py-0.5 font-bold">Produced! ✅</span>}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Chlorophyll Info */}
+              <div className="mt-4 p-3 rounded-xl" style={{background:'#0a1a0e',border:'1px solid #4ade8022'}}>
+                <p className="font-black text-green-300 text-xs mb-2" style={{fontFamily:'Fredoka One'}}>🌿 Key Concepts</p>
+                {[
+                  {term:'Chlorophyll',def:'Green pigment that captures sunlight'},
+                  {term:'Chloroplast',def:'Cell organelle where photosynthesis occurs'},
+                  {term:'Stomata',def:'Tiny pores on leaf for CO₂ exchange'},
+                  {term:'Autotroph',def:'Organism that makes its own food'},
+                  {term:'Xylem',def:'Tissue that transports water upward'},
+                ].map(({term,def})=>(
+                  <div key={term} className="mb-1">
+                    <span className="text-yellow-300 font-bold text-xs">{term}: </span>
+                    <span className="text-green-400 text-xs">{def}</span>
+                  </div>
+                ))}
+              </div>
+
+              {success && (
+                <div className="mt-3 p-3 rounded-xl text-center success-pop"
+                  style={{background:'linear-gradient(135deg,#166534,#14532d)',border:'2px solid #4ade80'}}>
+                  <p className="text-2xl mb-1">🏆</p>
+                  <p className="text-green-300 font-black text-sm">Photosynthesis Complete!</p>
+                  <p className="text-green-400 text-xs mt-1">+50 XP Bonus!</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Equation Banner */}
+          <div className="mt-4 card-glass rounded-2xl p-3 text-center">
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              {INGREDIENTS.map((ing, i) => (
+                <React.Fragment key={ing.id}>
+                  <span className={`px-3 py-1 rounded-full text-xs font-black transition-all duration-500 ${placed[ing.id]?'scale-110':''}`}
+                    style={{
+                      background: placed[ing.id] ? `linear-gradient(135deg,${ing.c1},${ing.c2})` : '#1a3a2a',
+                      color:'white', boxShadow: placed[ing.id] ? `0 0 10px ${ing.c1}88` : 'none',
+                    }}>
+                    {ing.emoji} {ing.ncert}
+                  </span>
+                  {i < INGREDIENTS.length-1 && <span className="text-green-500 font-black">+</span>}
+                </React.Fragment>
+              ))}
+              <span className="text-green-400 font-black mx-2">→</span>
+              {OUTPUTS.map((out,i) => (
+                <React.Fragment key={out.id}>
+                  <span className={`px-3 py-1 rounded-full text-xs font-black transition-all duration-500 ${success?'scale-110':''}`}
+                    style={{
+                      background: success ? `linear-gradient(135deg,${out.c1},${out.c2})` : '#1a3a2a',
+                      color:'white', boxShadow: success ? `0 0 10px ${out.c1}88` : 'none',
+                    }}>
+                    {out.emoji} {out.label}
+                  </span>
+                  {i < OUTPUTS.length-1 && <span className="text-green-500 font-black mx-1">+</span>}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      {/* Pip Dialogue */}
+      <div className="relative z-10 px-4 pb-4">
+        <div className="max-w-4xl mx-auto">
+          <div className="card-glass rounded-2xl p-3 flex items-end gap-3">
+            <div className="float-anim flex-shrink-0">
+              <PipRobot talking={pipTalking} />
+            </div>
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-green-300 font-black text-sm" style={{fontFamily:'Fredoka One'}}>Pip</span>
+                <span className="text-xs text-green-600 font-bold uppercase tracking-wider">• Bio-Guide Robot</span>
+              </div>
+              <div className="p-3 rounded-xl text-sm font-semibold text-green-100 relative"
+                style={{background:'#0a1a0e',border:'1px solid #4ade8033',lineHeight:'1.5'}}>
+                <div className="absolute -left-2 bottom-3 w-0 h-0" style={{borderTop:'8px solid transparent',borderBottom:'8px solid transparent',borderRight:'10px solid #0a1a0e'}}/>
+                {pipMsg}
+              </div>
+            </div>
+            <div className="text-right flex-shrink-0">
+              <div className="text-xs text-green-600 font-bold">Drag • Drop • Learn</div>
+              <div className="text-xs text-green-700 mt-0.5">NCERT Class 7 Ch.1</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
